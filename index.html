@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>할 일 목록</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", "Malgun Gothic", sans-serif;
+      background: #f1f5f9; color: #1e293b; line-height: 1.5;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 16px; }
+
+    header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+    header h1 { font-size: 22px; }
+    header .count { font-size: 13px; color: #64748b; }
+
+    button, input, select {
+      font-family: inherit; font-size: 14px;
+    }
+    button {
+      cursor: pointer; border: 1px solid #cbd5e1; background: #fff; color: #1e293b;
+      border-radius: 8px; padding: 8px 12px; transition: background .12s, border-color .12s;
+    }
+    button:hover { background: #f8fafc; }
+    button.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+    button.primary:hover { background: #1d4ed8; }
+    button.danger { color: #dc2626; border-color: #fecaca; }
+    button.danger:hover { background: #fef2f2; }
+    button.sm { padding: 4px 8px; font-size: 13px; }
+
+    /* 빠른 추가 */
+    .add-bar {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+      padding: 10px; margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap;
+    }
+    .add-bar input[type="text"] { flex: 1; min-width: 160px; padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .add-bar input[type="date"] { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
+
+    /* 필터 / 정렬 */
+    .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+    .tabs { display: flex; gap: 4px; }
+    .tabs button.active { background: #1e293b; border-color: #1e293b; color: #fff; }
+    .toolbar .sort { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #64748b; }
+    .toolbar select { padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; }
+
+    /* 목록 */
+    .list { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; }
+    .item { display: flex; align-items: flex-start; gap: 10px; padding: 12px; border-bottom: 1px solid #f1f5f9; }
+    .item:last-child { border-bottom: none; }
+    .item .check { width: 20px; height: 20px; margin-top: 1px; flex: none; cursor: pointer; accent-color: #2563eb; }
+    .item .star { flex: none; background: none; border: none; font-size: 18px; padding: 0 2px; line-height: 1.2; cursor: pointer; color: #f59e0b; }
+    .item .body { flex: 1; min-width: 0; }
+    .item .title { font-size: 15px; word-break: break-word; }
+    .item .meta { font-size: 12px; color: #94a3b8; margin-top: 3px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .item .acts { flex: none; white-space: nowrap; }
+
+    /* 완료 항목 */
+    .item.done .title { text-decoration: line-through; color: #94a3b8; }
+    .item.done { background: #fbfdff; }
+
+    /* 마감 배지 */
+    .due { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+    .due.future { background: #e0f2fe; color: #075985; }
+    .due.today  { background: #ffedd5; color: #c2410c; }
+    .due.over   { background: #fee2e2; color: #b91c1c; }
+    .due.none   { color: #cbd5e1; font-weight: 400; }
+
+    .empty { padding: 44px 16px; text-align: center; color: #94a3b8; }
+
+    /* 모달 */
+    .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 10; }
+    .modal-bg.show { display: flex; }
+    .modal { background: #fff; border-radius: 14px; padding: 20px; width: 100%; max-width: 420px; }
+    .modal h2 { font-size: 18px; margin-bottom: 14px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: #475569; }
+    .field input[type="text"], .field input[type="date"] { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .field.inline { display: flex; align-items: center; gap: 8px; }
+    .field.inline input { width: auto; }
+    .modal .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>✅ 할 일 목록</h1>
+      <div class="count" id="count"></div>
+    </header>
+
+    <!-- 빠른 추가 -->
+    <div class="add-bar">
+      <input type="text" id="qTitle" placeholder="할 일을 입력하고 Enter" onkeydown="if(event.key==='Enter')addTodo()">
+      <input type="date" id="qDate" title="마감일(선택)">
+      <button class="primary" onclick="addTodo()">추가</button>
+    </div>
+
+    <!-- 필터 / 정렬 -->
+    <div class="toolbar">
+      <div class="tabs" id="tabs">
+        <button data-filter="전체" onclick="onFilter('전체')">전체</button>
+        <button data-filter="미완료" class="active" onclick="onFilter('미완료')">미완료</button>
+        <button data-filter="완료" onclick="onFilter('완료')">완료</button>
+      </div>
+      <div class="sort">
+        정렬
+        <select id="sort" onchange="onSort(this.value)">
+          <option value="due">마감일순</option>
+          <option value="updated">최근 수정순</option>
+          <option value="created">추가순</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- 목록 -->
+    <div class="list">
+      <div id="items"></div>
+      <div class="empty" id="empty" style="display:none;"></div>
+    </div>
+  </div>
+
+  <!-- 수정 모달 -->
+  <div class="modal-bg" id="editModal">
+    <div class="modal">
+      <h2>할 일 수정</h2>
+      <div class="field">
+        <label>내용</label>
+        <input type="text" id="e_title">
+      </div>
+      <div class="field">
+        <label>마감일</label>
+        <input type="date" id="e_date">
+      </div>
+      <div class="field inline">
+        <input type="checkbox" id="e_important"><label for="e_important" style="margin:0;">⭐ 중요 표시</label>
+      </div>
+      <div class="field inline">
+        <input type="checkbox" id="e_done"><label for="e_done" style="margin:0;">완료됨</label>
+      </div>
+      <div class="row">
+        <button onclick="closeEdit()">취소</button>
+        <button class="primary" onclick="submitEdit()">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    "use strict";
+
+    // ===== 저장소 =====
+    const STORAGE_KEY = "todoList";
+    let todos = [];           // 전체 할 일
+    let filter = "미완료";     // 전체 / 미완료 / 완료
+    let sortBy = "due";       // due / updated / created
+    let editingId = null;
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        todos = raw ? JSON.parse(raw) : [];
+        if (!Array.isArray(todos)) todos = [];
+      } catch (e) { todos = []; }
+    }
+    function saveData() { localStorage.setItem(STORAGE_KEY, JSON.stringify(todos)); }
+    function newId() { return (crypto.randomUUID && crypto.randomUUID()) || ("id" + Date.now() + Math.random()); }
+
+    // ===== 유틸 =====
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+    function todayStr() {
+      const d = new Date(), p = (n) => String(n).padStart(2, "0");
+      return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+    }
+    // 편집 시각 표시 (MM-DD HH:mm)
+    function fmtDateTime(iso) {
+      if (!iso) return "";
+      const d = new Date(iso), p = (n) => String(n).padStart(2, "0");
+      return p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+    }
+    // 오늘과 마감일의 날짜 차이(일)
+    function dayDiff(dueStr) {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const due = new Date(dueStr + "T00:00:00");
+      return Math.round((due - today) / 86400000);
+    }
+    // 마감 배지 HTML (미완료일 때만 긴급 강조)
+    function dueBadge(item) {
+      if (!item.dueDate) return '<span class="due none">마감 없음</span>';
+      const diff = dayDiff(item.dueDate);
+      const label = "마감 " + item.dueDate.slice(5); // MM-DD
+      if (item.done) return '<span class="due future">' + label + '</span>';
+      if (diff < 0)  return '<span class="due over">⚠️ ' + label + ' · ' + (-diff) + '일 지남</span>';
+      if (diff === 0) return '<span class="due today">⏰ ' + label + ' · 오늘</span>';
+      return '<span class="due future">' + label + ' · D-' + diff + '</span>';
+    }
+
+    // ===== 렌더링 =====
+    function render() {
+      // 필터
+      let rows = todos.filter(t =>
+        filter === "전체" ? true : filter === "완료" ? t.done : !t.done
+      );
+
+      // 정렬: 미완료 우선 → 중요 우선 → 선택한 기준
+      rows.sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        if (a.important !== b.important) return a.important ? -1 : 1;
+        if (sortBy === "due") {
+          // 마감일 빠른 순, 마감 없음은 뒤로
+          if (!a.dueDate && !b.dueDate) return (b.updatedAt || "").localeCompare(a.updatedAt || "");
+          if (!a.dueDate) return 1;
+          if (!b.dueDate) return -1;
+          return a.dueDate.localeCompare(b.dueDate);
+        }
+        if (sortBy === "created") return (a.createdAt || "").localeCompare(b.createdAt || "");
+        return (b.updatedAt || "").localeCompare(a.updatedAt || ""); // updated
+      });
+
+      // 건수 (미완료 기준)
+      const remaining = todos.filter(t => !t.done).length;
+      document.getElementById("count").textContent = "미완료 " + remaining + "건 / 전체 " + todos.length + "건";
+
+      const box = document.getElementById("items");
+      const empty = document.getElementById("empty");
+      if (rows.length === 0) {
+        box.innerHTML = "";
+        empty.style.display = "block";
+        empty.textContent = todos.length === 0
+          ? "할 일이 없습니다. 위에서 새 할 일을 추가하세요."
+          : "조건에 맞는 할 일이 없습니다.";
+        return;
+      }
+      empty.style.display = "none";
+
+      box.innerHTML = rows.map(t => `
+        <div class="item ${t.done ? "done" : ""}">
+          <input type="checkbox" class="check" ${t.done ? "checked" : ""} onchange="toggleDone('${t.id}')">
+          <button class="star" title="중요" onclick="toggleImportant('${t.id}')">${t.important ? "★" : "☆"}</button>
+          <div class="body">
+            <div class="title">${escapeHtml(t.title)}</div>
+            <div class="meta">
+              ${dueBadge(t)}
+              <span>수정: ${fmtDateTime(t.updatedAt)}</span>
+            </div>
+          </div>
+          <div class="acts">
+            <button class="sm" onclick="openEdit('${t.id}')">수정</button>
+            <button class="sm danger" onclick="removeTodo('${t.id}')">삭제</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // ===== 동작 =====
+    function addTodo() {
+      const titleEl = document.getElementById("qTitle");
+      const dateEl = document.getElementById("qDate");
+      const title = titleEl.value.trim();
+      if (!title) { titleEl.focus(); return; }
+      const now = new Date().toISOString();
+      todos.push({
+        id: newId(), title, done: false,
+        dueDate: dateEl.value || "", important: false,
+        createdAt: now, updatedAt: now
+      });
+      titleEl.value = ""; dateEl.value = "";
+      saveData(); render();
+      titleEl.focus();
+    }
+
+    function toggleDone(id) {
+      const t = todos.find(x => x.id === id);
+      if (!t) return;
+      t.done = !t.done;
+      t.updatedAt = new Date().toISOString();
+      saveData(); render();
+    }
+    function toggleImportant(id) {
+      const t = todos.find(x => x.id === id);
+      if (!t) return;
+      t.important = !t.important;
+      t.updatedAt = new Date().toISOString();
+      saveData(); render();
+    }
+    function removeTodo(id) {
+      const t = todos.find(x => x.id === id);
+      if (!t) return;
+      if (!confirm(`'${t.title}' 할 일을 삭제할까요?`)) return;
+      todos = todos.filter(x => x.id !== id);
+      saveData(); render();
+    }
+
+    // ===== 수정 모달 =====
+    function openEdit(id) {
+      const t = todos.find(x => x.id === id);
+      if (!t) return;
+      editingId = id;
+      document.getElementById("e_title").value = t.title;
+      document.getElementById("e_date").value = t.dueDate || "";
+      document.getElementById("e_important").checked = !!t.important;
+      document.getElementById("e_done").checked = !!t.done;
+      document.getElementById("editModal").classList.add("show");
+      document.getElementById("e_title").focus();
+    }
+    function closeEdit() { document.getElementById("editModal").classList.remove("show"); editingId = null; }
+    function submitEdit() {
+      const t = todos.find(x => x.id === editingId);
+      if (!t) return closeEdit();
+      const title = document.getElementById("e_title").value.trim();
+      if (!title) { alert("내용을 입력하세요."); return; }
+      t.title = title;
+      t.dueDate = document.getElementById("e_date").value || "";
+      t.important = document.getElementById("e_important").checked;
+      t.done = document.getElementById("e_done").checked;
+      t.updatedAt = new Date().toISOString();
+      saveData(); closeEdit(); render();
+    }
+
+    // ===== 필터 / 정렬 =====
+    function onFilter(f) {
+      filter = f;
+      document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.filter === f));
+      render();
+    }
+    function onSort(v) { sortBy = v; render(); }
+
+    // 모달 바깥 클릭·ESC 닫기
+    document.getElementById("editModal").addEventListener("click", (e) => { if (e.target.id === "editModal") closeEdit(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeEdit(); });
+
+    // ===== 시작 =====
+    loadData();
+    render();
+  </script>
+</body>
+</html>
